@@ -29,6 +29,7 @@ function Card({ p, add }) {
 export default function Shop({ products, reviews, replies, shop, admin, user, saved }) {
   const router = useRouter(), dialog = useRef(null), account = useRef(null), saving = useRef(Promise.resolve());
   const [signup, setSignup] = useState(false), [authError, setAuthError] = useState('');
+  const [menu, setMenu] = useState(false);
   const [skipped, setSkipped] = useState([]); // cart items left out of this order
   const [f, setF] = useState({ cat: 'All', q: '', min: '', max: '', size: '' });
   const [bag, setBag] = useState(null), [error, setError] = useState('');
@@ -89,7 +90,12 @@ export default function Shop({ products, reviews, replies, shop, admin, user, sa
 
   return <>
     <div className="bar"><span>Online shoe store in Nairobi</span><span>Order and check out on WhatsApp</span></div>
-    <header><Logo /><nav>{[['top', 'Home'], ['shop', 'Shop'], ['categories', 'Categories'], ['offers', 'Sale'], ['reviews', 'Reviews'], ['contact', 'Contact Us']].map(([id, t]) => <a key={id} href={'#' + id}>{t}</a>)}</nav>
+    <header onKeyDown={e => e.key === 'Escape' && setMenu(false)}>
+      <button className="menu-btn" aria-label="Open menu" aria-expanded={menu} onClick={() => setMenu(true)}>☰</button>
+      <Logo />
+      {menu && <div className="backdrop" onClick={() => setMenu(false)} />}
+      <nav className={menu ? 'open' : ''} onClick={e => e.target.closest('a') && setMenu(false)}>
+      <button className="menu-close" aria-label="Close menu" onClick={() => setMenu(false)}>✕</button>{[['top', 'Home'], ['shop', 'Shop'], ['categories', 'Categories'], ['offers', 'Sale'], ['reviews', 'Reviews'], ['contact', 'Contact Us']].map(([id, t]) => <a key={id} href={'#' + id}>{t}</a>)}</nav>
       <input type="search" placeholder="Search shoes" aria-label="Search shoes" value={f.q} onChange={e => set('q', e.target.value)} onKeyDown={e => e.key === 'Enter' && document.getElementById('shop').scrollIntoView()} />
       {user ? <button onClick={logout}>Log out</button> : <button onClick={() => account.current.showModal()}>Log in</button>}
       <button className="red" onClick={() => dialog.current.showModal()}>Cart ({lines.reduce((t, b) => t + b.qty, 0)})</button></header>
