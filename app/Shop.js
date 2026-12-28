@@ -1,32 +1,40 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, ksh, CATS } from '@/lib/client';
+import { api, ksh } from '@/lib/client';
 
 const Logo = () => <a className="logo" href="#top">THE KICK<em>HOUSE</em> KE<small>Step up your game</small></a>;
 
 function Card({ p, add }) {
   const [size, setSize] = useState(''), [label, setLabel] = useState('Add to cart');
   const [qty, setQty] = useState('1');
+  const photos = p.images?.length ? p.images : p.img ? [{ img: p.img, color: '' }] : [];
+  const colors = [...new Set(photos.map(x => x.color).filter(Boolean))];
+  const [color, setColor] = useState(colors.length === 1 ? colors[0] : '');
+  const photo = photos.find(x => x.color === color) || photos[0];
   return <article className="card">
     {p.tag && <span className="tag">{p.tag}</span>}
-    {p.img ? <img src={p.img} alt={p.name} loading="lazy" /> : <div className="noimg" />}
+    {photo ? <img src={photo.img} alt={p.name + ' ' + photo.color} loading="lazy" /> : <div className="noimg" />}
     <b>{p.name}</b><small>{p.cat}. {p.info}</small>
     <span className="price">{ksh(p.price)} {p.was > p.price && <s>{ksh(p.was)}</s>}</span>
+    {colors.length > 0 && <select aria-label={'Colour for ' + p.name} value={color} onChange={e => { setColor(e.target.value); setLabel('Add to cart'); }}>
+      <option value="">Choose colour</option>{colors.map(c => <option key={c}>{c}</option>)}
+    </select>}
     <select aria-label={'Size for ' + p.name} value={size} onChange={e => { setSize(e.target.value); setLabel('Add to cart'); }}>
       <option value="">Choose size</option>{p.sizes.map(s => <option key={s}>{s}</option>)}
     </select>
     <label>Quantity <input type="number" min="1" max="99" inputMode="numeric" value={qty} style={{ width: 72 }} onChange={e => { setQty(e.target.value); setLabel('Add to cart'); }} /></label>
     <button onClick={() => {
       const n = Number(qty);
+      if (colors.length && !color) return setLabel('Choose a colour first');
       if (!size) return setLabel('Choose a size first');
       if (!Number.isInteger(n) || n < 1 || n > 99) return setLabel('Enter a quantity from 1 to 99');
-      add(p.id, size, n); setLabel('Added to cart');
+      add(p.id, size, n, color); setLabel('Added to cart');
     }}>{label}</button>
   </article>;
 }
 
-export default function Shop({ products, reviews, replies, shop, admin, user, saved }) {
+export default function Shop({ products, reviews, replies, shop, cats, admin, user, saved }) {
   const router = useRouter(), dialog = useRef(null), account = useRef(null), saving = useRef(Promise.resolve());
   const [signup, setSignup] = useState(false), [authError, setAuthError] = useState('');
   const [menu, setMenu] = useState(false);
@@ -39,7 +47,7 @@ export default function Shop({ products, reviews, replies, shop, admin, user, sa
     try { guest = JSON.parse(localStorage.getItem('bag')) || []; } catch {}
     const merged = user ? [...saved] : [];
     for (const g of guest) {
-      const i = merged.findIndex(x => x.id === g.id && x.size === g.size);
+      const i = merged.findIndex(x => x.id === g.id && x.size === g.size && (x.color || '') === (g.color || ''));
       if (i < 0) merged.push(g);
       else merged[i] = { ...merged[i], qty: Math.max(merged[i].qty, g.qty) };
     }
@@ -65,15 +73,17 @@ export default function Shop({ products, reviews, replies, shop, admin, user, sa
   }
 
   const set = (k, v) => setF({ ...f, [k]: v });
-  const add = (id, size, qty) => setBag(b => {
-    const hit = (b || []).find(x => x.id === id && x.size === size);
-    return hit ? b.map(x => x === hit ? { ...x, qty: Math.min(99, x.qty + qty) } : x) : [...(b || []), { id, size, qty }];
+  const add = (id, size, qty, color) => setBag(b => {
+    const hit = (b || []).find(x => x.id === id && x.size === size && (x.color || '') === color);
+    return hit ? b.map(x => x === hit ? { ...x, qty: Math.min(99, x.qty + qty) } : x) : [...(b || []), { id, size, qty, color }];
   });
   const lines = (bag || []).map(b => ({ ...b, p: products.find(p => p.id === b.id) })).filter(b => b.p);
-  const keyOf = b => b.id + '|' + b.size;
+  const keyOf = b => b.id + '|' + b.size + '|' + (b.color || '');
+  const colorText = b => b.color ? `, colour ${b.color}` : '';
+  const photoOf = b => b.p.images?.find(x => x.color === b.color)?.img || b.p.img;
   const chosen = lines.filter(b => !skipped.includes(keyOf(b)));
   const total = chosen.reduce((t, b) => t + b.p.price * b.qty, 0);
-  const message = `Hi Kick House Ke,${user ? ` My name is ${user.name}.` : ''} I'd like to order:\n` + chosen.map(b => `• ${b.p.name} (${b.p.cat}), size ${b.size}, qty ${b.qty}, ${ksh(b.p.price * b.qty)}`).join('\n') + `\nTotal: ${ksh(total)}\nMy delivery location: `;
+  const message = `Hi Kick House Ke,${user ? ` My name is ${user.name}.` : ''} I'd like to order:\n` + chosen.map(b => `• ${b.p.name} (${b.p.cat}), size ${b.size}${colorText(b)}, qty ${b.qty}, ${ksh(b.p.price * b.qty)}`).join('\n') + `\nTotal: ${ksh(total)}\nMy delivery location: `;
   const shown = products.filter(p => (f.cat === 'All' || p.cat === f.cat) && p.name.toLowerCase().includes(f.q.toLowerCase()) && p.price >= +f.min && p.price <= (+f.max || Infinity) && (!f.size || p.sizes.includes(f.size)));
   const offers = products.filter(p => p.tag === 'On Offer' || p.was > p.price);
   const off = Math.max(0, ...products.filter(p => p.was > p.price).map(p => Math.round(100 - p.price / p.was * 100)));
@@ -103,12 +113,12 @@ export default function Shop({ products, reviews, replies, shop, admin, user, sa
       <section className="hero" id="top"><div><p className="hot">New arrivals</p><h1>Step up<br />your style</h1><p>Sneakers, boots, official shoes and more. Iconic style, delivered from our online store in Nairobi.</p><a className="btn red" href="#shop">Shop now</a> <a className="btn ghost" href="#categories">Explore collection</a></div>
         <div className="shot"><img src={shop.hero || '/hero.jpg'} alt="Red and black Jordan 1" /></div>{off > 0 && <div className="badge">Up to<b>{off}%</b>off</div>}</section>
       <div className="perks">{[['Shop online', 'Order from your phone'], ['All shoe types', 'Sneakers to official shoes'], ['Easy checkout', 'Your order goes to WhatsApp'], ['Customer reviews', 'Read and share feedback']].map(([a, b]) => <div key={a}><b>{a}</b>{b}</div>)}</div>
-      <section id="categories"><h2>Shop by category</h2><div className="tiles">{CATS.map(c => { const p = products.find(p => p.cat === c && p.img); return <button key={c} onClick={() => pick(c)}>{c}<small>Shop now</small>{p && <img src={p.img} alt="" />}</button>; })}</div></section>
+      <section id="categories"><h2>Shop by category</h2><div className="tiles">{cats.map(c => { const p = products.find(p => p.cat === c && p.img); return <button key={c} onClick={() => pick(c)}>{c}<small>Shop now</small>{p && <img src={p.img} alt="" />}</button>; })}</div></section>
       <section><h2>Featured shoes</h2>{grid(products.slice(0, 6), 'New stock is coming soon.')}</section>
       <div className="promos"><a className="dark" href="#offers"><small className="hot">Limited time offers</small><b>Shoes on sale</b>Shop the sale</a><a href="#shop"><small className="hot">Fresh stock</small><b>New drops</b>Explore now</a></div>
       <section id="offers"><h2>Offers</h2>{grid(offers, 'No offers right now. Check back soon.')}</section>
       <section id="shop"><h2>All shoes</h2>
-        <div className="row">{['All', ...CATS].map(c => <button key={c} aria-pressed={c === f.cat} onClick={() => set('cat', c)}>{c}</button>)}</div>
+        <div className="row">{['All', ...cats].map(c => <button key={c} aria-pressed={c === f.cat} onClick={() => set('cat', c)}>{c}</button>)}</div>
         <div className="row">{[['q', 'Search by name', 'search'], ['min', 'Min KSh', 'number'], ['max', 'Max KSh', 'number']].map(([k, t, type]) => <input key={k} type={type} placeholder={t} aria-label={t} value={f[k]} onChange={e => set(k, e.target.value)} />)}
           <select aria-label="Shoe size" value={f.size} onChange={e => set('size', e.target.value)}><option value="">All sizes</option>{sizes.map(s => <option key={s}>{s}</option>)}</select></div>
         {grid(shown, products.length ? 'No shoes match. Try clearing a filter.' : 'New stock is coming soon.')}</section>
@@ -139,8 +149,8 @@ export default function Shop({ products, reviews, replies, shop, admin, user, sa
       {lines.map(b => <div className="row" key={keyOf(b)} style={{ flexWrap: 'nowrap' }}>
         <input type="checkbox" aria-label={'Check out ' + b.p.name + ', size ' + b.size} checked={!skipped.includes(keyOf(b))}
           onChange={e => setSkipped(e.target.checked ? skipped.filter(k => k !== keyOf(b)) : [...skipped, keyOf(b)])} />
-        {b.p.img && <img src={b.p.img} alt={b.p.name} width={64} height={64} style={{ objectFit: 'contain', background: '#fff', flexShrink: 0 }} />}
-        <span style={{ flex: 1 }}>{b.p.name}<br />Size {b.size} × {b.qty}<br /><b>{ksh(b.p.price * b.qty)}</b></span>
+        {photoOf(b) && <img src={photoOf(b)} alt={b.p.name} width={64} height={64} style={{ objectFit: 'contain', background: '#fff', flexShrink: 0 }} />}
+        <span style={{ flex: 1 }}>{b.p.name}<br />Size {b.size}{colorText(b)} × {b.qty}<br /><b>{ksh(b.p.price * b.qty)}</b></span>
         <button onClick={() => setBag(bag.filter(x => keyOf(x) !== keyOf(b)))}>Remove</button>
       </div>)}
       {lines.length > 0 && <p className="price">Total for {chosen.length} of {lines.length} selected: {ksh(total)}</p>}

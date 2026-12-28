@@ -32,7 +32,7 @@ export async function PUT(req) {
   if (!user) return reply(401, 'Log in again to save your cart');
   const b = await req.json().catch(() => ({}));
   const items = (Array.isArray(b.items) ? b.items : []).slice(0, 50).map(x => ({
-    id: String(x?.id).slice(0, 40), size: String(x?.size).slice(0, 20), qty: Math.min(99, Math.max(1, parseInt(x?.qty) || 1))
+    id: String(x?.id).slice(0, 40), size: String(x?.size).slice(0, 20), color: String(x?.color || '').slice(0, 30), qty: Math.min(99, Math.max(1, parseInt(x?.qty) || 1))
   }));
   await q("insert into docs values('cart',$1,$2) on conflict(kind,id) do update set data=$2", [user.id, { items }]);
   return reply(200);

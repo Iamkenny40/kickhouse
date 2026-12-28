@@ -28,8 +28,13 @@ export async function POST(req, { params }) {
   else if (kind === 'products') {
     id = str(b.id, 40) || id;
     data = { name: str(b.name), cat: str(b.cat), price: +b.price || 0, was: +b.was || 0, tag: str(b.tag), info: str(b.info, 600),
-      sizes: str(b.sizes).split(',').map(s => s.trim()).filter(Boolean), img: image(b.img), at: +b.at || 0 };
+      sizes: str(b.sizes).split(',').map(s => s.trim()).filter(Boolean), at: +b.at || 0,
+      images: (Array.isArray(b.images) ? b.images : []).slice(0, 8).map(x => ({ img: image(x?.img), color: str(x?.color, 30) })).filter(x => x.img) };
+    data.img = data.images[0]?.img || '';
     if (!data.name || data.price <= 0 || !data.sizes.length) return reply(400, 'Add a name, price and sizes');
+  } else if (kind === 'cats') {
+    id = 'list';
+    data = { names: [...new Set((Array.isArray(b.names) ? b.names : []).map(n => str(n, 40)).filter(n => n && n !== 'All'))].slice(0, 30) };
   } else if (kind === 'settings') {
     id = 'shop';
     data = { wa: str(b.wa).replace(/\D/g, '').replace(/^0/, '254'), email: str(b.email), hero: image(b.hero),
