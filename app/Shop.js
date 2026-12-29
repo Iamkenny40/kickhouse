@@ -12,9 +12,13 @@ function Card({ p, add }) {
   const colors = [...new Set(photos.map(x => x.color).filter(Boolean))];
   const [color, setColor] = useState(colors.length === 1 ? colors[0] : '');
   const photo = photos.find(x => x.color === color) || photos[0];
-  return <article className="card">
+  const viewer = useRef(null);
+  const [big, setBig] = useState(0);
+  const view = () => { setBig(Math.max(0, photos.indexOf(photo))); viewer.current.showModal(); };
+  const shown = photos[big] || photo;
+  return <><article className="card">
     {p.tag && <span className="tag">{p.tag}</span>}
-    {photo ? <img src={photo.img} alt={p.name + ' ' + photo.color} loading="lazy" /> : <div className="noimg" />}
+    {photo ? <img src={photo.img} alt={p.name + ' ' + photo.color} loading="lazy" onClick={view} onKeyDown={e => e.key === 'Enter' && view()} tabIndex={0} role="button" style={{ cursor: 'zoom-in' }} /> : <div className="noimg" />}
     <b>{p.name}</b><small>{p.cat}. {p.info}</small>
     <span className="price">{ksh(p.price)} {p.was > p.price && <s>{ksh(p.was)}</s>}</span>
     {colors.length > 0 && <select aria-label={'Colour for ' + p.name} value={color} onChange={e => { setColor(e.target.value); setLabel('Add to cart'); }}>
@@ -31,7 +35,18 @@ function Card({ p, add }) {
       if (!Number.isInteger(n) || n < 1 || n > 99) return setLabel('Enter a quantity from 1 to 99');
       add(p.id, size, n, color); setLabel('Added to cart');
     }}>{label}</button>
-  </article>;
+  </article>
+  <dialog ref={viewer} style={{ width: 'min(720px, 94vw)', maxHeight: '92vh' }} onClick={e => e.target === viewer.current && viewer.current.close()}>
+    <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><b>{p.name}</b><button onClick={() => viewer.current.close()}>Close</button></div>
+    {shown && <img src={shown.img} alt={p.name + ' ' + shown.color} loading="lazy" style={{ display: 'block', width: '100%', maxHeight: '60vh', objectFit: 'contain', background: '#fff' }} />}
+    {photos.length > 1 && <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '10px 0' }}>
+      {photos.map((x, i) => <button key={x.img} aria-label={'Photo ' + (i + 1) + ' ' + x.color} aria-pressed={i === big} onClick={() => { setBig(i); if (x.color) { setColor(x.color); setLabel('Add to cart'); } }}
+        style={{ padding: 2, flex: '0 0 auto', background: '#fff', border: i === big ? '3px solid var(--red)' : '1px solid #999' }}>
+        <img src={x.img} alt="" loading="lazy" width={64} height={64} style={{ display: 'block', objectFit: 'contain' }} />
+      </button>)}
+    </div>}
+    <p><span className="price">{ksh(p.price)}</span>{shown?.color && ` · ${shown.color}`}<br />{p.info}</p>
+  </dialog></>;
 }
 
 export default function Shop({ products, reviews, replies, shop, cats, admin, user, saved }) {
